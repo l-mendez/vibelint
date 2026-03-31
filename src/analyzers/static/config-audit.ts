@@ -134,7 +134,7 @@ const SOURCE_DIR_PREFIXES = [
   'tests/', 'test/', '__tests__/', 'spec/', 'specs/',
   'packages/', 'components/', 'pages/', 'public/', 'assets/',
   'scripts/', 'tools/', 'utils/', 'helpers/', 'hooks/',
-  'middleware/', 'routes/', 'api/', 'services/', 'models/',
+  'middleware/', 'routes/', 'services/', 'models/',
   'controllers/', 'views/', 'types/', 'interfaces/', 'schemas/',
   'dist/', 'build/', 'out/', '.github/', '.claude/',
 ];
@@ -172,6 +172,9 @@ function extractFilePaths(content: string): string[] {
 
     // Skip npm scoped packages
     if (candidate.startsWith('@')) continue;
+
+    // Skip dotfiles and env files — these shouldn't be tracked or documented
+    if (/\/\.\w+/.test(candidate) || candidate.endsWith('.env') || candidate.includes('.env.')) continue;
 
     // Skip common code patterns (try/catch, true/false, etc.)
     if (CODE_SLASH_PATTERNS.has(candidate.toLowerCase())) continue;
