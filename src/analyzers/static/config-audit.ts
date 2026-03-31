@@ -127,9 +127,36 @@ const COMMON_SCOPES = [
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.yaml', '.yml'];
 
 /**
+ * Known source directory prefixes that indicate a real file path.
+ */
+const SOURCE_DIR_PREFIXES = [
+  'src/', 'lib/', 'app/', 'apps/', 'config/', 'configs/',
+  'tests/', 'test/', '__tests__/', 'spec/', 'specs/',
+  'packages/', 'components/', 'pages/', 'public/', 'assets/',
+  'scripts/', 'tools/', 'utils/', 'helpers/', 'hooks/',
+  'middleware/', 'routes/', 'api/', 'services/', 'models/',
+  'controllers/', 'views/', 'types/', 'interfaces/', 'schemas/',
+  'dist/', 'build/', 'out/', '.github/', '.claude/',
+];
+
+/**
+ * Common code patterns with slashes that are NOT file paths.
+ */
+const CODE_SLASH_PATTERNS = new Set([
+  'try/catch', 'true/false', 'yes/no', 'on/off', 'and/or',
+  'input/output', 'read/write', 'get/set', 'push/pull',
+  'client/server', 'start/stop', 'open/close', 'show/hide',
+  'before/after', 'left/right', 'up/down', 'min/max',
+  'create/update', 'add/remove', 'enable/disable',
+  'success/failure', 'request/response', 'encode/decode',
+  'serialize/deserialize', 'encrypt/decrypt', 'lock/unlock',
+  'subscribe/unsubscribe', 'mount/unmount', 'attach/detach',
+]);
+
+/**
  * Extracts file-like paths from CLAUDE.md content.
- * Looks for paths matching patterns like `src/foo/bar.ts` or `lib/utils`.
- * Filters out URLs, npm package names, and non-path strings.
+ * Only matches paths that start with known source directories or have file extensions.
+ * Filters out URLs, npm package names, and common code patterns.
  */
 function extractFilePaths(content: string): string[] {
   const pathRegex = /\b([\w.-]+(?:\/[\w.-]+)+(?:\.\w+)?)\b/g;
@@ -138,18 +165,31 @@ function extractFilePaths(content: string): string[] {
   while ((match = pathRegex.exec(content)) !== null) {
     const candidate = match[1];
     if (!candidate.includes('/')) continue;
-    // Skip URLs and domain-like patterns (e.g., claude.ai/code, github.com/foo)
+
+    // Skip URLs and domain-like patterns
     if (/^https?:/.test(candidate)) continue;
-    if (/\w+\.\w+\//.test(candidate) && !candidate.startsWith('src/') && !candidate.startsWith('lib/') && !candidate.startsWith('app/') && !candidate.startsWith('config/') && !candidate.startsWith('tests/') && !candidate.startsWith('packages/') && !candidate.startsWith('.')) continue;
-    // Skip npm scoped packages (@scope/package)
+    if (/^\w+\.\w+\//.test(candidate)) continue;
+
+    // Skip npm scoped packages
     if (candidate.startsWith('@')) continue;
-    // Skip if it looks like a URL path from context (check character before match)
+
+    // Skip common code patterns (try/catch, true/false, etc.)
+    if (CODE_SLASH_PATTERNS.has(candidate.toLowerCase())) continue;
+
+    // Skip if preceded by . or @ (URL or package context)
     const idx = match.index;
     if (idx > 0) {
       const charBefore = content[idx - 1];
-      // If preceded by . or / or @, it's likely part of a URL or package name
       if (charBefore === '.' || charBefore === '@') continue;
     }
+
+    // Only accept if: has a file extension OR starts with a known source dir
+    const hasExtension = /\.\w{1,10}$/.test(candidate);
+    const startsWithSourceDir = SOURCE_DIR_PREFIXES.some(p => candidate.startsWith(p));
+    const isRelativePath = candidate.startsWith('./') || candidate.startsWith('../');
+
+    if (!hasExtension && !startsWithSourceDir && !isRelativePath) continue;
+
     matches.push(candidate);
   }
   return [...new Set(matches)];
