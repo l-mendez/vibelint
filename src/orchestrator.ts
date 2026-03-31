@@ -284,6 +284,7 @@ export async function run(options: CliOptions): Promise<void> {
         tokens: session.totalInputTokens + session.totalOutputTokens,
         files: session.filesChanged.length,
         model: primaryModel,
+        initialPrompt: session.initialPrompt,
       },
     ));
   }

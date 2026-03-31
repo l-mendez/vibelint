@@ -53,6 +53,7 @@ export function renderScoreBar(score: number): string {
 
 /**
  * Renders a single check line (error/warning/info) or a pass line.
+ * Includes evidence and suggestion when present.
  */
 export function renderCheckLine(
   check: CheckResult | null,
@@ -65,19 +66,40 @@ export function renderCheckLine(
     return `  ${chalk.green(CHECKMARK)} ${id} ${passLabel ?? ''}`;
   }
 
+  const lines: string[] = [];
   const id = check.id.padEnd(28);
   const deductionStr = check.deduction > 0 ? `  -${check.deduction}pts` : '';
 
   switch (check.severity) {
     case 'error':
-      return `  ${chalk.red(CROSS)} ${id} ${check.title}${deductionStr}`;
+      lines.push(`  ${chalk.red(CROSS)} ${id} ${check.title}${deductionStr}`);
+      break;
     case 'warning':
-      return `  ${chalk.yellow(WARNING)} ${id} ${check.title}${deductionStr}`;
+      lines.push(`  ${chalk.yellow(WARNING)} ${id} ${check.title}${deductionStr}`);
+      break;
     case 'info':
-      return `  ${chalk.blue(INFO)} ${id} ${check.title}${deductionStr}`;
+      lines.push(`  ${chalk.blue(INFO)} ${id} ${check.title}${deductionStr}`);
+      break;
     default:
-      return `  ${BULLET} ${id} ${check.title}${deductionStr}`;
+      lines.push(`  ${BULLET} ${id} ${check.title}${deductionStr}`);
   }
+
+  // Show evidence details
+  if (check.evidence && check.evidence.length > 0) {
+    for (const e of check.evidence.slice(0, 5)) {
+      lines.push(`      ${chalk.dim(e)}`);
+    }
+    if (check.evidence.length > 5) {
+      lines.push(`      ${chalk.dim(`...and ${check.evidence.length - 5} more`)}`);
+    }
+  }
+
+  // Show suggestion
+  if (check.suggestion) {
+    lines.push(`      ${chalk.cyan(BULLET)} ${chalk.cyan(check.suggestion)}`);
+  }
+
+  return lines.join('\n');
 }
 
 /**
@@ -86,12 +108,21 @@ export function renderCheckLine(
 export function renderSessionReport(
   score: SessionScore,
   checks: CheckResult[],
-  stats: { messages: number; tokens: number; files: number; model: string },
+  stats: { messages: number; tokens: number; files: number; model: string; initialPrompt?: string },
 ): string {
   const lines: string[] = [];
 
   lines.push('');
   lines.push(chalk.bold(`Session: ${score.slug}`));
+
+  // Show the initial prompt so user knows what this session was about
+  if (stats.initialPrompt) {
+    const truncated = stats.initialPrompt.length > 120
+      ? stats.initialPrompt.slice(0, 120) + '…'
+      : stats.initialPrompt;
+    lines.push(`  ${chalk.dim('"' + truncated + '"')}`);
+  }
+
   lines.push(
     `  Model: ${stats.model}  ` +
       `Messages: ${stats.messages}  ` +
