@@ -50,39 +50,149 @@ const TEST_FILE_PATTERNS = [
  * Common packages that don't need to be mentioned in CLAUDE.md.
  */
 const COMMON_PACKAGES = new Set([
-  'react', 'react-dom', 'express', 'fastify', 'koa', 'hapi',
-  'zod', 'lodash', 'lodash-es', 'axios', 'node-fetch', 'undici',
-  'typescript', 'ts-node', 'tsx', 'esbuild', 'vite', 'webpack', 'rollup',
-  'vitest', 'jest', 'mocha', 'chai', 'sinon', 'supertest',
+  // Frameworks
+  'react', 'react-dom', 'next', 'nuxt', 'svelte', 'vue', 'angular',
+  'express', 'fastify', 'koa', 'hapi', 'nest', '@nestjs/core',
+  // Build tools
+  'typescript', 'ts-node', 'tsx', 'esbuild', 'vite', 'webpack', 'rollup', 'turbo',
+  // Testing
+  'vitest', 'jest', 'mocha', 'chai', 'sinon', 'supertest', 'playwright', 'cypress',
+  '@testing-library/react', '@testing-library/jest-dom',
+  // Linting
   'eslint', 'prettier', 'biome', 'stylelint',
-  'chalk', 'ora', 'commander', 'yargs', 'minimist',
-  'dotenv', 'cross-env', 'rimraf', 'mkdirp',
+  // CLI
+  'chalk', 'ora', 'commander', 'yargs', 'minimist', 'inquirer',
+  // Utilities
+  'dotenv', 'cross-env', 'rimraf', 'mkdirp', 'concurrently', 'nodemon',
   'uuid', 'nanoid', 'date-fns', 'dayjs', 'moment',
-  'winston', 'pino', 'debug',
+  'lodash', 'lodash-es', 'underscore', 'ramda',
+  // HTTP
+  'axios', 'node-fetch', 'undici', 'got', 'ky',
+  // Logging
+  'winston', 'pino', 'debug', 'morgan',
+  // Realtime
   'socket.io', 'ws',
-  'mongoose', 'sequelize', 'prisma', 'typeorm', 'knex',
-  'next', 'nuxt', 'svelte', 'vue', 'angular',
+  // ORM / DB
+  'mongoose', 'sequelize', 'prisma', 'typeorm', 'knex', 'drizzle-orm',
+  'pg', 'mysql2', 'sqlite3', 'redis', 'ioredis',
+  // Validation
+  'zod', 'io-ts', 'yup', 'joi', 'ajv',
+  // Auth
+  'jsonwebtoken', 'bcrypt', 'bcryptjs', 'passport', 'next-auth',
+  // UI component libraries — individual packages handled by COMMON_SCOPES below
+  // Forms
+  'react-hook-form', '@hookform/resolvers',
+  // Styling
+  'tailwindcss', 'postcss', 'autoprefixer', 'sass', 'tailwindcss-animate',
+  '@tailwindcss/typography', '@tailwindcss/forms',
+  'class-variance-authority', 'clsx', 'tailwind-merge', 'cmdk',
+  // Misc common
   '@types/node', '@types/react', '@types/express',
-  'zod', 'io-ts', 'yup', 'joi',
+  'sharp', 'multer', 'lucide-react', 'sonner', 'recharts',
+  'embla-carousel-react', 'input-otp', 'vaul', 'react-resizable-panels',
+  'react-day-picker',
 ]);
 
 /**
+ * Scoped package prefixes that are common enough to not need documentation.
+ * Any package under these scopes is considered "known".
+ */
+const COMMON_SCOPES = [
+  '@radix-ui/',
+  '@types/',
+  '@testing-library/',
+  '@tailwindcss/',
+  '@nestjs/',
+  '@supabase/',
+  '@tanstack/',
+  '@hookform/',
+  '@aws-sdk/',
+  '@vercel/',
+  '@prisma/',
+  '@auth/',
+  '@next/',
+  '@emotion/',
+  '@mui/',
+  '@chakra-ui/',
+  '@headlessui/',
+  '@heroicons/',
+  '@tiptap/',
+  '@sentry/',
+  '@trpc/',
+  '@upstash/',
+  '@clerk/',
+];
+
+/** Common source extensions to try when a path has no extension */
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.yaml', '.yml'];
+
+/**
  * Extracts file-like paths from CLAUDE.md content.
- * Looks for paths matching patterns like `src/foo/bar.ts`.
+ * Looks for paths matching patterns like `src/foo/bar.ts` or `lib/utils`.
+ * Filters out URLs, npm package names, and non-path strings.
  */
 function extractFilePaths(content: string): string[] {
-  // Match paths that look like relative file paths: word/word/... with extension
   const pathRegex = /\b([\w.-]+(?:\/[\w.-]+)+(?:\.\w+)?)\b/g;
   const matches: string[] = [];
   let match: RegExpExecArray | null;
   while ((match = pathRegex.exec(content)) !== null) {
     const candidate = match[1];
-    // Must contain at least one slash and look like a real file path
-    if (candidate.includes('/') && !candidate.startsWith('http')) {
-      matches.push(candidate);
+    if (!candidate.includes('/')) continue;
+    // Skip URLs and domain-like patterns (e.g., claude.ai/code, github.com/foo)
+    if (/^https?:/.test(candidate)) continue;
+    if (/\w+\.\w+\//.test(candidate) && !candidate.startsWith('src/') && !candidate.startsWith('lib/') && !candidate.startsWith('app/') && !candidate.startsWith('config/') && !candidate.startsWith('tests/') && !candidate.startsWith('packages/') && !candidate.startsWith('.')) continue;
+    // Skip npm scoped packages (@scope/package)
+    if (candidate.startsWith('@')) continue;
+    // Skip if it looks like a URL path from context (check character before match)
+    const idx = match.index;
+    if (idx > 0) {
+      const charBefore = content[idx - 1];
+      // If preceded by . or / or @, it's likely part of a URL or package name
+      if (charBefore === '.' || charBefore === '@') continue;
     }
+    matches.push(candidate);
   }
   return [...new Set(matches)];
+}
+
+/**
+ * Checks if a referenced path exists in tracked files.
+ * Tries exact match, suffix match, common extensions, and directory prefix match.
+ */
+function pathExistsInRepo(refPath: string, trackedFiles: string[], trackedSet: Set<string>): boolean {
+  // Exact match
+  if (trackedSet.has(refPath)) return true;
+
+  // Suffix match (e.g., "lib/foo" matches "src/lib/foo")
+  for (const tf of trackedFiles) {
+    if (tf.endsWith('/' + refPath) || tf === refPath) return true;
+  }
+
+  // Try adding common extensions (e.g., "lib/utils/auth" → "lib/utils/auth.ts")
+  if (!refPath.includes('.') || refPath.endsWith('/')) {
+    for (const ext of SOURCE_EXTENSIONS) {
+      if (trackedSet.has(refPath + ext)) return true;
+      for (const tf of trackedFiles) {
+        if (tf.endsWith('/' + refPath + ext) || tf === refPath + ext) return true;
+      }
+    }
+    // Also check as index file (e.g., "lib/supabase" → "lib/supabase/index.ts")
+    for (const ext of SOURCE_EXTENSIONS) {
+      const indexPath = refPath + '/index' + ext;
+      if (trackedSet.has(indexPath)) return true;
+      for (const tf of trackedFiles) {
+        if (tf.endsWith('/' + indexPath) || tf === indexPath) return true;
+      }
+    }
+  }
+
+  // Directory prefix match (e.g., "lib/supabase" matches "lib/supabase/client.ts")
+  const dirPrefix = refPath.endsWith('/') ? refPath : refPath + '/';
+  for (const tf of trackedFiles) {
+    if (tf.startsWith(dirPrefix) || tf.includes('/' + dirPrefix)) return true;
+  }
+
+  return false;
 }
 
 /**
@@ -116,15 +226,7 @@ export async function runConfigAudit(input: ConfigAuditInput): Promise<CheckResu
   // Check 2: stale-claude-md
   const referencedPaths = extractFilePaths(content);
   const trackedSet = new Set(trackedFiles);
-  const missingPaths = referencedPaths.filter((p) => {
-    // Check exact match or suffix match (relative vs absolute)
-    if (trackedSet.has(p)) return false;
-    // Also check if any tracked file ends with this path
-    for (const tf of trackedFiles) {
-      if (tf.endsWith('/' + p) || tf === p) return false;
-    }
-    return true;
-  });
+  const missingPaths = referencedPaths.filter((p) => !pathExistsInRepo(p, trackedFiles, trackedSet));
 
   if (missingPaths.length > 0) {
     results.push({
@@ -225,9 +327,8 @@ export async function runConfigAudit(input: ConfigAuditInput): Promise<CheckResu
 
     const unmentioned: string[] = [];
     for (const pkgName of Object.keys(deps)) {
-      // Strip scope prefix for lookup
-      const baseName = pkgName.startsWith('@') ? pkgName : pkgName;
-      if (COMMON_PACKAGES.has(baseName)) continue;
+      if (COMMON_PACKAGES.has(pkgName)) continue;
+      if (COMMON_SCOPES.some(scope => pkgName.startsWith(scope))) continue;
       if (!contentLower.includes(pkgName.toLowerCase())) {
         unmentioned.push(pkgName);
       }
