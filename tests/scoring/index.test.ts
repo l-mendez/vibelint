@@ -116,14 +116,14 @@ describe('computeRepoHealth', () => {
     expect(health.topActions).toHaveLength(0);
   });
 
-  it('computes configScore from config checks', () => {
+  it('computes configScore from config checks (no sessions = config only)', () => {
     const configChecks: CheckResult[] = [
       makeCheck({ id: 'missing-claude-md', category: 'config', deduction: 15, severity: 'error' }),
     ];
     const health = computeRepoHealth(configChecks, []);
     expect(health.configScore).toBe(85);
-    expect(health.avgSessionScore).toBe(100);
-    expect(health.overallScore).toBe(93); // round((85 + 100) / 2) = 93 (rounded)
+    expect(health.avgSessionScore).toBe(85); // no sessions → mirrors configScore
+    expect(health.overallScore).toBe(85);    // no sessions → configScore only
     expect(health.topActions).toHaveLength(1);
     expect(health.topActions[0].pointsBack).toBe(15);
   });

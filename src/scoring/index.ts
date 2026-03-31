@@ -56,14 +56,18 @@ export function computeRepoHealth(
     .reduce((sum, c) => sum + c.deduction, 0);
   const configScore = Math.max(0, 100 - configDeductions);
 
-  const avgSessionScore =
-    sessionScores.length === 0
-      ? 100
-      : Math.round(
-          sessionScores.reduce((sum, s) => sum + s.finalScore, 0) / sessionScores.length,
-        );
+  const hasSessions = sessionScores.length > 0;
+  const avgSessionScore = hasSessions
+    ? Math.round(
+        sessionScores.reduce((sum, s) => sum + s.finalScore, 0) / sessionScores.length,
+      )
+    : configScore;
 
-  const overallScore = Math.round((configScore + avgSessionScore) / 2);
+  // When no sessions analyzed, overall = config score only
+  // When sessions exist, weight equally: (config + sessions) / 2
+  const overallScore = hasSessions
+    ? Math.round((configScore + avgSessionScore) / 2)
+    : configScore;
   const { rank, label: rankLabel } = getRank(overallScore);
 
   // Collect all deductions from config checks and session deductions,
