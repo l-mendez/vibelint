@@ -61,11 +61,35 @@ async function listSessionFiles(projectDir: string): Promise<string[]> {
   try {
     const entries = await readdir(projectDir);
     const jsonlFiles: string[] = [];
+
     for (const entry of entries) {
+      const fullPath = path.join(projectDir, entry);
+
       if (entry.endsWith('.jsonl')) {
-        jsonlFiles.push(path.join(projectDir, entry));
+        // Top-level JSONL files (standard format)
+        jsonlFiles.push(fullPath);
+      } else if (!entry.includes('.')) {
+        // UUID directory — check for JSONL inside and in subagents/
+        const s = await safeStat(fullPath);
+        if (s?.isDirectory()) {
+          const subEntries = await safeReaddir(fullPath);
+          for (const sub of subEntries) {
+            if (sub.endsWith('.jsonl')) {
+              jsonlFiles.push(path.join(fullPath, sub));
+            }
+          }
+          // Also check subagents/ subdirectory
+          const subagentsDir = path.join(fullPath, 'subagents');
+          const subagentEntries = await safeReaddir(subagentsDir);
+          for (const sub of subagentEntries) {
+            if (sub.endsWith('.jsonl')) {
+              jsonlFiles.push(path.join(subagentsDir, sub));
+            }
+          }
+        }
       }
     }
+
     const withStats = await Promise.all(
       jsonlFiles.map(async (f) => {
         const s = await stat(f);
@@ -76,5 +100,21 @@ async function listSessionFiles(projectDir: string): Promise<string[]> {
     return withStats.map(s => s.path);
   } catch {
     return [];
+  }
+}
+
+async function safeReaddir(dir: string): Promise<string[]> {
+  try {
+    return await readdir(dir);
+  } catch {
+    return [];
+  }
+}
+
+async function safeStat(filePath: string): Promise<Awaited<ReturnType<typeof stat>> | null> {
+  try {
+    return await stat(filePath);
+  } catch {
+    return null;
   }
 }

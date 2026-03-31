@@ -26,6 +26,12 @@ const ClaudeCodeUsage = z.object({
   cache_read_input_tokens: z.number().optional().default(0),
 });
 
+// Content can be an array of blocks OR a plain string
+const ClaudeCodeContent = z.union([
+  z.array(ClaudeCodeContentBlock),
+  z.string(),
+]);
+
 export const ClaudeCodeUserEventSchema = z.object({
   type: z.literal('user'),
   sessionId: z.string(),
@@ -34,7 +40,7 @@ export const ClaudeCodeUserEventSchema = z.object({
   timestamp: z.string(),
   message: z.object({
     role: z.literal('user'),
-    content: z.array(ClaudeCodeContentBlock),
+    content: ClaudeCodeContent,
   }),
   version: z.string().optional(),
   cwd: z.string().optional(),
@@ -52,7 +58,7 @@ export const ClaudeCodeAssistantEventSchema = z.object({
   message: z.object({
     model: z.string().optional(),
     role: z.literal('assistant'),
-    content: z.array(ClaudeCodeContentBlock),
+    content: ClaudeCodeContent,
     usage: ClaudeCodeUsage.optional(),
   }),
 });

@@ -9,8 +9,17 @@ import {
 
 const FILE_TOOL_NAMES = new Set(['Edit', 'Write', 'MultiEdit']);
 
-function extractTextContent(content: unknown[]): string {
-  return content
+function normalizeContent(content: unknown): unknown[] {
+  if (typeof content === 'string') {
+    return [{ type: 'text', text: content }];
+  }
+  if (Array.isArray(content)) return content;
+  return [];
+}
+
+function extractTextContent(content: unknown): string {
+  const blocks = normalizeContent(content);
+  return blocks
     .filter((block): block is { type: 'text'; text: string } =>
       typeof block === 'object' &&
       block !== null &&
@@ -20,8 +29,9 @@ function extractTextContent(content: unknown[]): string {
     .join('\n');
 }
 
-function extractToolCalls(content: unknown[]): Array<{ name: string; input: unknown }> {
-  return content
+function extractToolCalls(content: unknown): Array<{ name: string; input: unknown }> {
+  const blocks = normalizeContent(content);
+  return blocks
     .filter((block): block is { type: 'tool_use'; name: string; input: unknown } =>
       typeof block === 'object' &&
       block !== null &&
@@ -80,7 +90,7 @@ export async function parseSessionFile(filePath: string): Promise<NormalizedSess
 
   for (const event of events) {
     if (event.type === 'user') {
-      const content = extractTextContent(event.message.content as unknown[]);
+      const content = extractTextContent(event.message.content);
       messages.push({
         role: 'user',
         content,
@@ -88,7 +98,7 @@ export async function parseSessionFile(filePath: string): Promise<NormalizedSess
       });
       endedAt = event.timestamp;
     } else if (event.type === 'assistant') {
-      const contentBlocks = event.message.content as unknown[];
+      const contentBlocks = event.message.content;
       const content = extractTextContent(contentBlocks);
       const toolCallsRaw = extractToolCalls(contentBlocks);
 
